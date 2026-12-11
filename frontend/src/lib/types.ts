@@ -243,3 +243,36 @@ export interface HealthResponse {
   phase: string;
   default_mode: string;
 }
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatContext {
+  draft: string | null;
+  relationship_type: RelationshipType;
+  safety_flagged: boolean;
+  risk_level: RiskLevel | null;
+  risk_rationale: string | null;
+  ambiguity_summary: string | null;
+  interpretations: string[];
+  confirmed_intent: string | null;
+}
+
+export interface ChatRequest {
+  messages: ChatTurn[];
+  language: string | null;
+  context: ChatContext | null;
+}
+
+export interface ChatResponse {
+  request_id: string;
+  reply: string;
+  language: string;
+  language_name: string;
+  suggestions: string[];
+  grounded: boolean;
+  provider: string;
+  disclaimer: string;
+}

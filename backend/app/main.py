@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.llm.wrapper import LLMInvocationError
 from app.services.analysis import (
     AnalysisService,
+    AssistantService,
     RewriteService,
     SimulationService,
     VerifyService,
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.simulation_service = SimulationService(settings)
     app.state.rewrite_service = RewriteService(settings)
     app.state.verify_service = VerifyService(settings)
+    app.state.assistant_service = AssistantService(settings)
 
     app.add_middleware(
         CORSMiddleware,

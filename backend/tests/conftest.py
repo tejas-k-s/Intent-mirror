@@ -17,6 +17,9 @@ def client() -> TestClient:
         environment="test",
         llm_provider="mock",
         allow_heuristic_fallback=True,
+        # Tests must not depend on public network endpoints.
+        free_assistant_enabled=False,
+        translation_enabled=False,
     )
     app = create_app(settings)
     with TestClient(app) as test_client:

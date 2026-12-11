@@ -205,3 +205,22 @@ export function Quote(props: IconProps) {
     </svg>
   );
 }
+
+export function Send(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4.5 11.5l15-7-7 15-2.2-6.3-5.8-1.7z" />
+      <path d="M10.3 13.2L19.5 4.5" />
+    </svg>
+  );
+}
+
+export function Globe(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.8 12h16.4" />
+      <path d="M12 3.5c2.3 2.4 3.5 5.3 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.3-3.5-8.5S9.7 5.9 12 3.5z" />
+    </svg>
+  );
+}

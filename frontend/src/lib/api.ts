@@ -1,6 +1,8 @@
 import type {
   AnalyzeRequest,
   AnalyzeResponse,
+  ChatRequest,
+  ChatResponse,
   HealthResponse,
   RewriteRequest,
   RewriteResponse,
@@ -115,6 +117,11 @@ export const api = {
     }),
   rewrite: (body: RewriteRequest) =>
     request<RewriteResponse>("/rewrite", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  chat: (body: ChatRequest) =>
+    request<ChatResponse>("/chat", {
       method: "POST",
       body: JSON.stringify(body),
     }),

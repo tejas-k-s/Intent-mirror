@@ -368,3 +368,58 @@ class VerifyRequest(StrictModel):
 class VerifyResponse(StrictModel):
     verification: Verification
     provider: str
+
+
+class ChatTurn(StrictModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4_000)
+
+
+class ChatContext(StrictModel):
+    """A compact snapshot of the workspace, built by the frontend.
+
+    Only what the user can already see in the UI is shared with the assistant.
+    """
+
+    draft: str | None = Field(default=None, max_length=5_000)
+    relationship_type: RelationshipType = "unknown"
+    safety_flagged: bool = False
+    risk_level: RiskLevel | None = None
+    risk_rationale: str | None = Field(default=None, max_length=600)
+    ambiguity_summary: str | None = Field(default=None, max_length=600)
+    interpretations: list[str] = Field(default_factory=list, max_length=5)
+    confirmed_intent: str | None = Field(default=None, max_length=500)
+
+
+class ChatRequest(StrictModel):
+    messages: list[ChatTurn] = Field(min_length=1, max_length=20)
+    # "auto" and null both mean "match the language of the latest user message".
+    language: str | None = Field(default=None, max_length=24)
+    context: ChatContext | None = None
+
+    @field_validator("messages")
+    @classmethod
+    def conversation_must_end_with_user(cls, value: list[ChatTurn]) -> list[ChatTurn]:
+        if value[-1].role != "user":
+            raise ValueError("The last chat turn must come from the user.")
+        return value
+
+
+class ChatReplyDraft(StrictModel):
+    reply: str = Field(min_length=1, max_length=2_000)
+    language: str = Field(default="en", min_length=2, max_length=40)
+    suggestions: list[str] = Field(default_factory=list, max_length=3)
+
+
+class ChatResponse(StrictModel):
+    request_id: str
+    reply: str
+    language: str
+    language_name: str
+    suggestions: list[str] = Field(default_factory=list, max_length=3)
+    grounded: bool
+    provider: str
+    disclaimer: str = (
+        "Mirror explains the tool and the current analysis. It is not a counselor, "
+        "lie detector, or prediction of how a real person will react."
+    )

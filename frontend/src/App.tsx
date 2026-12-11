@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import type {
   AnalyzeResponse,
+  ChatContext,
   ContextMessage,
   PersonaId,
   RelationshipType,
@@ -9,6 +10,7 @@ import type {
   SimulationResponse,
 } from "./lib/types";
 import { Header } from "./components/Header";
+import { ChatWidget } from "./components/ChatWidget";
 import { ComposerPanel } from "./components/ComposerPanel";
 import { PrivacyCard } from "./components/PrivacyCard";
 import { RiskCard } from "./components/RiskCard";
@@ -134,6 +136,22 @@ export default function App() {
   );
   const isStale = Boolean(
     analysis && lastSignature && currentSignature !== lastSignature,
+  );
+
+  const chatContext: ChatContext = useMemo(
+    () => ({
+      draft: draft.trim() ? draft.trim() : null,
+      relationship_type: relationship,
+      safety_flagged: analysis?.safety.flagged ?? false,
+      risk_level: analysis?.risk.level ?? null,
+      risk_rationale: analysis?.risk.rationale ?? null,
+      ambiguity_summary: analysis?.ambiguity?.summary ?? null,
+      interpretations: (analysis?.interpretations ?? []).map(
+        (reading) => `${reading.label} (${reading.likelihood} likelihood)`,
+      ),
+      confirmed_intent: confirmedIntent || null,
+    }),
+    [draft, relationship, analysis, confirmedIntent],
   );
 
   function invalidateGenerated() {
@@ -587,6 +605,8 @@ export default function App() {
           </section>
         </div>
       </main>
+
+      <ChatWidget context={chatContext} provider={provider} />
 
       <footer className="border-t border-line/80 bg-canvas/60">
         <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-2 px-4 py-6 text-[11px] leading-relaxed text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">

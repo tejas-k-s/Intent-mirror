@@ -4,7 +4,7 @@
 
 IntentMirror is a full-stack AI communication assistant. It does not start by rewriting your message. It first shows the plausible ways the message could be read, quotes the visible evidence for each reading, and asks you to confirm what you actually meant. Only then does it generate meaning-preserving rewrites and verify them.
 
-The default setup runs entirely offline with a deterministic heuristic engine. Add an LLM provider key for richer language understanding.
+The analysis pipeline runs offline with a deterministic heuristic engine. The Mirror chat assistant uses a free, keyless model by default so it can generate replies in the user's language without an API key. Add your own LLM provider for richer analysis and more reliable chat.
 
 This repository contains the **Phase 1 MVP** plus two clearly labelled previews: context comparison and a reader simulator.
 
@@ -38,6 +38,7 @@ IntentMirror takes a different position:
 | Independent verification | Working | Conservative checks; failures are shown, not hidden. |
 | Context comparison | Preview | Compares readings with and without included prior messages. |
 | Reader simulator | Preview | Illustrative personas, explicitly not measurements. |
+| Multilingual assistant | Working | Floating “Mirror” helper generates replies in the user's language with a free keyless model. |
 | Persistence / accounts | Out of scope | The Phase 1 product is intentionally stateless. |
 
 ---
@@ -66,7 +67,7 @@ On macOS or Linux, activate with `source .venv/bin/activate`.
 
 The API is now at `http://localhost:8000`. Interactive docs are at `http://localhost:8000/docs`.
 
-No API key is required. The default provider is `mock`, a local heuristic engine.
+No API key is required. Analysis defaults to `mock`, a local heuristic engine, and the Mirror assistant uses a free keyless chat model.
 
 ### 2. Start the frontend
 
@@ -109,6 +110,12 @@ Copy `.env.example` to `.env` at the repository root. The backend loads both `ba
 | `INTENTMIRROR_ANTHROPIC_API_KEY` | empty | Anthropic key. `ANTHROPIC_API_KEY` also works. |
 | `INTENTMIRROR_GOOGLE_API_KEY` | empty | Google key. `GOOGLE_API_KEY` also works. |
 | `INTENTMIRROR_ALLOW_HEURISTIC_FALLBACK` | `true` | Fall back locally if a provider call fails. |
+| `INTENTMIRROR_FREE_ASSISTANT_ENABLED` | `true` | Use the free keyless model for Mirror chat. Set `false` for local-only replies. |
+| `INTENTMIRROR_FREE_ASSISTANT_URL` | LLM7 | OpenAI-compatible free endpoint used first by the assistant. |
+| `INTENTMIRROR_FREE_ASSISTANT_MODEL` | `default` | Model name(s) sent to the free endpoint; comma-separated values are tried in order. |
+| `INTENTMIRROR_FREE_ASSISTANT_FALLBACK_URL` | Pollinations | Second free endpoint, tried if LLM7 is unavailable. |
+| `INTENTMIRROR_FREE_ASSISTANT_FALLBACK_MODEL` | `openai` | Model name for the fallback endpoint. |
+| `INTENTMIRROR_TRANSLATION_ENABLED` | `true` | Translate the offline fallback with the keyless MyMemory API. |
 | `INTENTMIRROR_CORS_ORIGINS` | local Vite origins | Comma-separated allowed origins. |
 | `INTENTMIRROR_MAX_REWRITE_ATTEMPTS` | `2` | Verification/regeneration attempts. |
 
@@ -147,6 +154,7 @@ All endpoints are under `/api`.
 | `POST` | `/simulate` | Persona-based illustrative readings. |
 | `POST` | `/rewrite` | Generates rewrites. Requires `confirmed_intent`. |
 | `POST` | `/verify` | Verifies an existing rewrite against a confirmed intent. |
+| `POST` | `/chat` | Multilingual assistant that explains the app and the current analysis. |
 
 ### Analyze example
 
@@ -206,7 +214,40 @@ curl -X POST http://localhost:8000/api/rewrite \
 
 Each result contains the text, a word-level diff, what changed, what stayed the same, attempt count, and an independent verification object.
 
+### Chat example
+
+The floating **Ask Mirror** widget calls `/chat`. It sends only the visible workspace snapshot plus the browser-held transcript:
+
+```bash
+curl -X POST http://localhost:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [{ "role": "user", "content": "Why is this high risk?" }],
+    "language": null,
+    "context": {
+      "draft": "Fine. Do whatever you want.",
+      "relationship_type": "manager",
+      "risk_level": "high",
+      "interpretations": ["Frustration or disengagement (high likelihood)"]
+    }
+  }'
+```
+
+`language` may be `null`/`"auto"` to match the user's message, or a code such as `hi`. The response includes `reply`, `language`, `language_name`, `suggestions`, `grounded`, `provider`, and a `disclaimer`.
+
 ---
+
+## Mirror assistant
+
+A floating bubble in the bottom-right opens **Mirror**, an in-app helper that explains the tool and the current analysis. It is deliberately not a replacement for the analysis flow.
+
+- **Generates replies, no canned templates.** Replies are produced by a model from the conversation and workspace, so wording varies with the question instead of cycling through fixed strings.
+- **Replies in the user's language.** It auto-detects the language of each message, with a manual override picker, and instructs the model to answer in that language. Any language the model supports works.
+- **Works without a key.** When no provider is configured, `/chat` uses free, keyless models (LLM7 first, then Pollinations). Set your own `INTENTMIRROR_LLM_PROVIDER` to use a private provider instead.
+- **Grounded in the workspace.** The browser sends the current draft, risk level, readings, and confirmed intent, so answers describe what is on screen instead of inventing results.
+- **Stays safe.** Manipulation/coercion requests are detected deterministically and routed to a refusal prompt that still answers in the user's language. The assistant never predicts how a real person will react.
+- **Degrades cleanly.** If the free model is unreachable, the service composes a short explanation from the visible workspace and translates it with a keyless translation API. If that also fails, it returns the English explanation.
+- **Stores nothing.** Chat history stays in React state only.
 
 ## How the pipeline works
 
@@ -267,7 +308,8 @@ Prompts live in `backend/app/prompts.py`. Chains live in `backend/app/chains/`, 
 - No `localStorage` or server-side session storage.
 - Refreshing the page clears the workspace.
 - PII redaction is opt-in and happens before the text is sent to a model. The backend processes the request in memory, does not store it, and the response shows only the redacted `message_used`; your original stays in the browser draft.
-- When a real provider is configured, message text is sent to that provider under its data policy. The default heuristic mode makes no network calls beyond the local API.
+- When a real provider is configured, message text is sent to that provider under its data policy.
+- The Mirror assistant sends the chat transcript and the workspace fields you can already see to free third-party endpoints (LLM7, then Pollinations) by default. Set `INTENTMIRROR_FREE_ASSISTANT_ENABLED=false` to prevent that and keep chat local. If the free models are unreachable and translation is enabled, only the short fallback explanation is sent to MyMemory. The heuristic analysis pipeline itself makes no external calls.
 
 ### Safety
 
@@ -295,7 +337,7 @@ python -m pytest
 python -m ruff check app tests scripts
 ```
 
-Current suite: **29 passing tests**.
+Current suite: **47 passing tests**.
 
 Coverage includes:
 
@@ -308,6 +350,7 @@ Coverage includes:
 - Verifier flag computation
 - Word-level diff reconstruction
 - Simulation labelling
+- Assistant language detection, free-model replies, grounding, safety refusal, parsing, and fallbacks
 - Eval dataset shape
 
 ### Frontend
@@ -319,11 +362,12 @@ npm test
 npm run build
 ```
 
-Current suite: **13 passing tests**.
+Current suite: **16 passing tests**.
 
 Coverage includes:
 
 - Example loading and analysis flow
+- Assistant widget open/send flow, language override, and focus handling
 - Highlighted evidence ranges
 - Low-risk state and forced re-analysis
 - Safety-flagged state
@@ -366,7 +410,7 @@ The script removes near-duplicate messages and validates the expected count befo
 │  │  ├─ api/routes.py          FastAPI endpoints
 │  │  ├─ chains/                One module per analysis/rewrite responsibility
 │  │  ├─ llm/wrapper.py         Provider-agnostic LangChain structured output
-│  │  ├─ services/              Orchestration, safety, redaction, text utilities
+│  │  ├─ services/              Orchestration, language detection, safety, redaction, text
 │  │  ├─ config.py              Environment-backed settings
 │  │  ├─ prompts.py             All system/human prompts
 │  │  ├─ schemas.py             Strict Pydantic API contracts
@@ -376,7 +420,7 @@ The script removes near-duplicate messages and validates the expected count befo
 │  └─ tests/                    Pytest suite
 ├─ frontend/
 │  ├─ src/
-│  │  ├─ components/            Composer, tabs, cards, states, rewrite UI
+│  │  ├─ components/            Composer, tabs, cards, states, rewrite UI, chat widget
 │  │  ├─ lib/                   API client, types, formatting, highlighting
 │  │  ├─ test/                  Fixtures and setup
 │  │  ├─ App.tsx                Workspace orchestration
@@ -409,8 +453,10 @@ The script removes near-duplicate messages and validates the expected count befo
 - There is no scored evaluation harness yet. The seed corpus is ready for one.
 - Context comparison and reader simulation are previews, not validated models of human perception.
 - Confidence is qualitative; calibration against human ratings is future work.
-- Heuristics are English-first. Cultural and multilingual nuance is limited.
+- Heuristics are English-first. The assistant generates replies in the user's language, but the analysis itself is generated in English, so cultural and multilingual nuance is still limited.
+- The free public assistant endpoints can rate-limit, change, or be unavailable (Pollinations already limits anonymous callers to roughly one request every 45 seconds). Use a configured provider for production reliability.
 - No rate limiting, authentication, or production deployment hardening is included.
 - No persistence is intentional for Phase 1, but opt-in local history could be added without changing the core pipeline.
+- The default assistant relies on a free third-party endpoint; self-host or configure a provider if that is not acceptable for your data.
 
 **Next steps:** build a scored eval harness on the seed corpus, calibrate confidence against human ratings, add multilingual prompts and evidence checks, run usability testing on the intent-confirmation step, and add opt-in, user-controlled history.

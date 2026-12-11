@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from app.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    ChatRequest,
+    ChatResponse,
     RewriteRequest,
     RewriteResponse,
     SimulationRequest,
@@ -16,6 +18,7 @@ from app.schemas import (
 )
 from app.services.analysis import (
     AnalysisService,
+    AssistantService,
     RewriteService,
     SimulationService,
     VerifyService,
@@ -61,3 +64,9 @@ def rewrite(payload: RewriteRequest, request: Request) -> RewriteResponse:
 def verify(payload: VerifyRequest, request: Request) -> VerifyResponse:
     service: VerifyService = request.app.state.verify_service
     return service.verify(payload)
+
+
+@router.post("/chat", response_model=ChatResponse)
+def chat(payload: ChatRequest, request: Request) -> ChatResponse:
+    service: AssistantService = request.app.state.assistant_service
+    return service.chat(payload)

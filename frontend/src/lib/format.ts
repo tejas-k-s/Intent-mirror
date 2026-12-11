@@ -167,6 +167,12 @@ export function providerLabel(provider: string): string {
   if (normalized.includes("mock") || normalized.includes("heuristic")) {
     return "Local heuristic mode";
   }
+  if (normalized.includes("llm7")) return "Free model (LLM7)";
+  if (normalized.includes("pollinations") || normalized === "free") {
+    return "Free model (Pollinations)";
+  }
+  if (normalized.includes("translation")) return "Translated fallback";
+  if (normalized.includes("offline")) return "Offline explanation";
   if (normalized.includes("openai")) return "OpenAI";
   if (normalized.includes("anthropic")) return "Anthropic";
   if (normalized.includes("google")) return "Google";
