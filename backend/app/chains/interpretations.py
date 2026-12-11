@@ -93,11 +93,12 @@ class InterpretationChain(StructuredChain[InterpretationSet]):
         word_count = len(re.findall(r"\b\w+\b", message))
         has_prior_tension = _has(
             included,
-            ("but", "no", "disagree", "however", "again", "last time", "late", "failed"),
+            ("but", "no", "disagree", "however", "again", "last time", "late", "failed", "wrong", "issue", "problem"),
         )
         first = _exact_quote(message)
         second = _exact_quote(message, "whatever") if "whatever" in lowered else None
 
+        # Pattern-specific cases (keep existing good heuristics)
         if "fine" in lowered and any(
             marker in lowered for marker in ("whatever", "do what you want", "do whatever", "up to you")
         ):
@@ -185,159 +186,113 @@ class InterpretationChain(StructuredChain[InterpretationSet]):
                 ]
             )
 
-        if any(
-            marker in lowered
-            for marker in ("asap", "deadline", "by eod", "end of day", "soon", "when you can")
-        ):
+        if any(marker in lowered for marker in ("asap", "deadline", "by eod", "end of day", "soon", "when you can", "urgent", "urgently")):
             return InterpretationSet(
                 interpretations=[
                     _reading(
                         "timing_request",
                         "Request about timing",
-                        "The message appears to communicate a time expectation. The exact deadline "
-                        "or priority may need confirmation.",
+                        "The message appears to communicate a time expectation or urgency. The exact deadline "
+                        "or priority may need confirmation from the text/context.",
                         "medium",
                         [first],
-                        "The recipient may act quickly or may ask for a clearer deadline, depending "
-                        "on how urgent the wording feels to them.",
+                        "The recipient may act quickly or may ask for a clearer deadline depending on how urgent it feels.",
                         False,
                     ),
                     _reading(
                         "urgency_pressure",
                         "Urgency or pressure",
-                        "The timing words may be read as pressure, especially if the recipient has "
-                        "competing priorities or the relationship has prior tension.",
+                        "Timing words can be read as pressure, especially if the recipient is busy or if there was prior tension.",
                         "medium" if has_prior_tension else "low",
                         [first],
-                        "Some readers may feel rushed or defensive rather than merely informed.",
+                        "Some readers may feel rushed or defensive rather than simply informed.",
                         True,
                     ),
                     _reading(
                         "unclear_scope",
-                        "Unclear scope",
-                        "The message may specify timing without making the deliverable or the "
-                        "reason for urgency explicit.",
+                        "Unclear scope or next step",
+                        "The message may emphasize timing but not fully state what is needed or what 'done' means.",
                         "medium",
                         [first],
-                        "The recipient may do the wrong amount of work or ask a clarifying question.",
+                        "The recipient may do the wrong amount of work or seek clarification.",
                         False,
                     ),
                 ]
             )
 
+        # General fallback (improved): works for any arbitrary text
+        cues: list[str] = []
         if "?" in message:
-            return InterpretationSet(
-                interpretations=[
-                    _reading(
-                        "information_request",
-                        "Genuine information request",
-                        "The message asks for information and can be answered directly.",
-                        "high",
-                        [first],
-                        "The recipient may simply answer the question.",
-                        False,
-                    ),
-                    _reading(
-                        "indirect_request",
-                        "Indirect request or check-in",
-                        "The question may also be a way of asking for action, reassurance, or a "
-                        "status update without stating that directly.",
-                        "medium",
-                        [first],
-                        "Some readers may answer the literal question while missing an implied need.",
-                        True,
-                    ),
-                    _reading(
-                        "challenge_or_skepticism",
-                        "Challenge or skepticism",
-                        "Depending on tone and context, the question could be read as doubt or "
-                        "pushback rather than a neutral request.",
-                        "low" if not has_prior_tension else "medium",
-                        [first],
-                        "The recipient may become defensive if they hear the question as criticism.",
-                        True,
-                    ),
-                ]
-            )
+            cues.append("contains a question")
+        if "!" in message:
+            cues.append("uses emphasis (exclamation)")
+        if message.isupper() and word_count >= 3:
+            cues.append("is in ALL CAPS (may feel intense)")
+        if any(w in lowered for w in ("please", "pls", "could you", "can you", "would you")):
+            cues.append("includes a polite request phrasing")
+        if any(w in lowered for w in ("must", "need to", "have to", "required")):
+            cues.append("uses strong obligation language")
+        if any(w in lowered for w in ("maybe", "perhaps", "might", "not sure", "i think")):
+            cues.append("includes hedging/uncertainty words")
 
-        if any(
-            marker in lowered
-            for marker in ("you need to", "you should", "you forgot", "you failed", "again", "still")
-        ):
-            return InterpretationSet(
-                interpretations=[
-                    _reading(
-                        "corrective_request",
-                        "Corrective request",
-                        "The message may be intended as a request to change a specific behavior or "
-                        "fix a concrete problem.",
-                        "medium",
-                        [first],
-                        "The recipient may understand the requested change but may also hear blame.",
-                        False,
-                    ),
-                    _reading(
-                        "criticism_blame",
-                        "Criticism or blame",
-                        "The wording emphasizes what the recipient did or did not do, which can "
-                        "shift the message from a request into an evaluation of the person.",
-                        "medium",
-                        [first],
-                        "Some readers may focus on defending themselves rather than on the requested "
-                        "change.",
-                        True,
-                    ),
-                    _reading(
-                        "unclear_expectation",
-                        "Unclear next step",
-                        "The message may identify a problem without stating what a good outcome "
-                        "would look like.",
-                        "medium",
-                        [first],
-                        "The recipient may ask what specifically should change or may guess wrongly.",
-                        False,
-                    ),
-                ]
-            )
+        cue_text = (" Notable cues: " + ", ".join(cues) + ".") if cues else ""
 
-        likelihood: Likelihood = "high" if word_count >= 8 and not has_prior_tension else "medium"
-        return InterpretationSet(
-            interpretations=[
-                _reading(
-                    "literal_reading",
-                    "Straightforward reading",
-                    "The most direct reading is that the message communicates the information or "
-                    "request it states, without an additional implied message.",
-                    likelihood,
-                    [first],
-                    "Most readers would likely respond to the stated content rather than search for "
-                    "a hidden meaning.",
-                    False,
+        interpretations = [
+            _reading(
+                "literal_reading",
+                "Straightforward reading",
+                (
+                    "The most direct reading is that the message says what it says: the sender is communicating the stated content. "
+                    "No additional implied message is required to understand the words."
+                    + cue_text
                 ),
-                _reading(
-                    "tone_uncertainty",
-                    "Tone is not fully determined",
-                    "The wording could be read as neutral, brisk, or tense. The text alone does not "
-                    "settle which tone was intended.",
-                    "medium" if word_count <= 12 else "low",
-                    [first],
-                    "Some readers may add a tone the sender did not intend, especially if they are "
-                    "already uncertain about the relationship.",
-                    True,
+                "high" if word_count >= 6 and not has_prior_tension else "medium",
+                [first],
+                "Many readers will take this at face value and respond to the stated content.",
+                False,
+            ),
+            _reading(
+                "tone_or_clarity_uncertainty",
+                "Tone or clarity may be uncertain",
+                (
+                    "Depending on reader expectations, the tone could be read as neutral, curt, warm, or tense. "
+                    "Short or punctuation-heavy messages often leave tone ambiguous from text alone."
+                    + cue_text
                 ),
+                "medium" if word_count <= 18 else "low",
+                [first],
+                "Some readers may infer a tone the sender did not intend, especially without shared context.",
+                True,
+            ),
+            _reading(
+                "context_dependent",
+                "Meaning depends on context",
+                (
+                    "The full intent may depend on prior conversation, relationship history, timing, or what the recipient already knows. "
+                    "This reading treats the message as part of an ongoing exchange rather than in isolation."
+                ),
+                "medium",
+                [first] + ([_exact_quote(included[-1].content)] if included else []),
+                "Readers may interpret this through recent messages or assumptions, which can shift what they think is meant.",
+                True,
+            ),
+        ]
+
+        # If it's a question, add a fourth reading
+        if "?" in message:
+            interpretations.append(
                 _reading(
-                    "context_dependent",
-                    "Context-dependent meaning",
-                    "The practical meaning may change depending on what was said just before this "
-                    "message and what the recipient expects from the relationship.",
+                    "question_intent_variation",
+                    "Question may carry an implied request",
+                    "The question could be a direct ask for information, or it could indirectly signal a need, concern, or request for action.",
                     "medium",
-                    [first] + ([_exact_quote(included[-1].content)] if included else []),
-                    "The recipient may interpret the message through the previous conversation "
-                    "rather than through this sentence alone.",
+                    [first],
+                    "Some readers answer only the literal question while missing a possible underlying ask.",
                     True,
-                ),
-            ]
-        )
+                )
+            )
+
+        return InterpretationSet(interpretations=interpretations[:5])
 
 
 def interpretations_as_json(readings: list[Interpretation]) -> str:

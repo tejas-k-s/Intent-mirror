@@ -176,20 +176,25 @@ class RewriteChain(StructuredChain[RewriteDraft]):
     @staticmethod
     def _intent_led(style: RewriteStyle, message: str, intent: str) -> RewriteDraft:
         core = _clean_intent(intent)
+        # Prefer expressing the confirmed intent clearly (do not blindly append original to avoid length/tone issues)
         if style == "direct":
-            text = f"{core} {message.strip()}"
+            text = core
         elif style == "warm":
-            text = f"I want to be clear about where I'm coming from: {_lower_first(core)} {message.strip()}"
-        else:
-            text = f"To clarify my intent: {core} {message.strip()}"
+            # Soften gently without adding new emotions beyond what intent implies
+            if core.lower().startswith("i "):
+                text = f"I want to share clearly: {_lower_first(core)}"
+            else:
+                text = f"I want to share clearly: {core}"
+        else:  # formal
+            text = f"To clarify: {core}"
         return RewriteDraft(
             text=" ".join(text.split()),
             what_changed=[
-                "Added an explicit statement of the confirmed intent.",
-                f"Adjusted the wording for a {style} register.",
+                "Rephrased the message to clearly state the confirmed intent.",
+                f"Adjusted wording for a {style} style.",
             ],
             what_stayed_same=[
-                "The original message content is retained.",
-                "No new claims, commitments, requests, or emotions were added.",
+                "The confirmed intent is preserved.",
+                "No new facts, commitments, requests, or emotions were added beyond the confirmed intent.",
             ],
         )

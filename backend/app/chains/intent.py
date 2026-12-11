@@ -24,9 +24,11 @@ FALLBACK_LABELS: dict[str, str] = {
     "corrective_request": "I want a specific behavior or result changed.",
     "criticism_blame": "I'm upset about what happened and want them to know it.",
     "unclear_expectation": "I want the problem fixed, but the next step is not decided.",
-    "literal_reading": "I mean the literal content of the message.",
+    "literal_reading": "I mean what the message says literally.",
     "tone_uncertainty": "I'm not sure how the tone came across; I want to clarify it.",
-    "context_dependent": "The meaning depends on the earlier conversation.",
+    "tone_or_clarity_uncertainty": "I want the tone/meaning to be clear and not misread.",
+    "context_dependent": "My meaning depends on the earlier conversation/context.",
+    "question_intent_variation": "I'm asking directly, but there may be an underlying need behind the question.",
 }
 
 
